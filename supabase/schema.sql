@@ -162,3 +162,23 @@ create table sessoes_foco (
   nota text,
   criado_em text not null
 );
+
+-- Agendador dos lembretes: o pg_cron chama /api/notificacoes/enviar a cada 30 min e a rota
+-- decide, pela hora do Brasil, se tem lembrete (lib/lembretes.ts). A URL e o CRON_SECRET (o
+-- mesmo da Vercel) ficam no Vault, fora deste arquivo. Rodar uma vez, trocando os valores:
+--
+--   create extension if not exists pg_cron;
+--   create extension if not exists pg_net;
+--   select vault.create_secret('https://<endereço do app>/api/notificacoes/enviar', 'onda_lembretes_url');
+--   select vault.create_secret('<CRON_SECRET>', 'onda_cron_secret');
+--   select cron.schedule('onda-lembretes', '*/30 * * * *', $$
+--     select net.http_get(
+--       url := (select decrypted_secret from vault.decrypted_secrets where name = 'onda_lembretes_url'),
+--       headers := jsonb_build_object('Authorization', 'Bearer ' ||
+--         (select decrypted_secret from vault.decrypted_secrets where name = 'onda_cron_secret'))
+--     );
+--   $$);
+--
+-- Trocar o endereço (ex.: quando o celular for pra produção):
+--   select vault.update_secret((select id from vault.secrets where name = 'onda_lembretes_url'), '<nova URL>');
+-- Ver se está rodando: select * from net._http_response order by created desc limit 10;

@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { cartao, kicker, botaoCheio, botaoContorno } from './ui';
 
 /**
- * Instalar o app e ligar os lembretes (7h, 12h e 21h). No iPhone, notificação só funciona com o
+ * Instalar o app e ligar os lembretes (manhã e noite insistem até o ritual; meio-dia uma vez). No iPhone, notificação só funciona com o
  * Onda instalado na tela inicial — por isso o cartão primeiro ensina a instalar.
  */
 const CHAVE_PUBLICA = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -88,7 +88,11 @@ export default function Lembretes() {
   const testar = async () => {
     setAviso(null);
     const r = await fetch('/api/notificacoes/teste', { method: 'POST' }).catch(() => null);
-    setAviso(r?.ok ? 'Teste enviado. Deve chegar em alguns segundos.' : 'O teste não saiu. Confira se o servidor tem as chaves configuradas.');
+    const d = await r?.json().catch(() => null);
+    if (!r?.ok) setAviso(d?.error ? `O teste não saiu: ${d.error}.` : 'O teste não saiu. Tente de novo em instantes.');
+    else if (!d.inscritos) setAviso('Nenhum aparelho inscrito no servidor. Desligue e ligue os lembretes de novo.');
+    else if (!d.enviadas) setAviso(`O serviço de notificação recusou o envio${d.erro ? ` (${d.erro})` : ''}. Desligue e ligue de novo.`);
+    else setAviso(`Teste enviado pra ${d.enviadas} de ${d.inscritos} ${d.inscritos === 1 ? 'aparelho' : 'aparelhos'}. Deve chegar em alguns segundos.`);
   };
 
   const texto = (t: string) => <p style={{ fontSize: 13.5, color: 'var(--char-soft)', margin: '4px 0 12px', lineHeight: 1.5 }}>{t}</p>;
@@ -111,7 +115,7 @@ export default function Lembretes() {
     corpo = texto('As notificações do Onda estão bloqueadas. Libere em Ajustes › Notificações › Onda e volte aqui.');
   } else if (estado === 'ligado') {
     corpo = <>
-      {texto('Ligados: perto das 7h, das 12h e das 21h. Se você já abriu ou fechou o dia, o lembrete daquela hora não vem.')}
+      {texto('Ligados. De manhã, a partir das 7h, insisto a cada meia hora até você abrir o dia (o último às 11h). Às 12h, um lembrete só. De noite, a partir das 21h, a cada meia hora até você fechar o dia (o último às 23h30).')}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button onClick={testar} style={botaoContorno}>Mandar um teste</button>
         <button onClick={desligar} disabled={ocupado} style={{ ...botaoContorno, color: 'var(--char-mute)' }}>Desligar</button>
@@ -119,7 +123,7 @@ export default function Lembretes() {
     </>;
   } else {
     corpo = <>
-      {texto(`Um toque perto das 7h pra abrir o dia, das 12h pra ajustar e das 21h pra fechar.${!instalado ? ' Dica: instale o Onda pelo menu do navegador (Instalar app) pra ele abrir como aplicativo.' : ''}`)}
+      {texto(`Às 7h pra abrir o dia, às 12h pra ajustar e às 21h pra fechar. Manhã e noite insistem a cada meia hora até você fazer.${!instalado ? ' Dica: instale o Onda pelo menu do navegador (Instalar app) pra ele abrir como aplicativo.' : ''}`)}
       <button onClick={ligar} disabled={ocupado || estado === 'carregando'} style={{ ...botaoCheio, opacity: ocupado ? 0.6 : 1 }}>
         {ocupado ? 'Ligando…' : 'Ligar os lembretes'}
       </button>

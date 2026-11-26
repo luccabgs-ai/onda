@@ -14,7 +14,7 @@ página própria no PC: abre por cima da Hoje.
 No **celular** (tela até 768px) o app é outro: 5 abas — **Hoje** (três momentos do dia),
 **Agenda** (dia/semana/mês com plano × feito), **Foco** (cronômetro), **Projetos** e **Rumo**
 (objetivos + linha de chegada da semana) — em `components/celular/`.
-É instalável na tela inicial (PWA) e manda lembretes às 7h, 12h e 21h. O Lucca pediu que a
+É instalável na tela inicial (PWA) e manda lembretes (manhã e noite insistem até o check-in). O Lucca pediu que a
 versão de PC **não mude** por causa do celular: o que for de celular fica atrás de
 `useTelaPequena()`; antes de mexer numa tela de PC, pergunte.
 
@@ -132,10 +132,13 @@ Next.js 16 (App Router) · React 19 · TypeScript estrito · Supabase (Postgres)
 - **Lint tem base de 4 problemas** (1 erro proposital de `setState` em efeito no
   `cronometroSessaoStore` + 3 avisos de variável não usada). Esse número pode **cair**, nunca
   subir. Pra ler `localStorage` em componente novo, use inicializador do `useState`, não efeito.
-- **Notificações**: `vercel.json` agenda `/api/notificacoes/enviar` às 10h, 15h e 0h **UTC**
-  (7h, 12h e 21h no Brasil); no plano Hobby chega em qualquer minuto daquela hora. A rota
-  autentica pelo `CRON_SECRET`, olha os rituais de hoje (data em `America/Sao_Paulo`) e não
-  manda o lembrete de um momento já feito. Aparelhos inscritos ficam em `push_inscricoes`.
+- **Notificações**: quem agenda é o **pg_cron do Supabase** (SQL no fim de `supabase/schema.sql`),
+  chamando `/api/notificacoes/enviar` a cada 30 min — não o cron da Vercel, que no Hobby roda uma
+  vez por dia e só na produção (por isso os lembretes da preview nunca chegaram). Os horários
+  ficam em `lib/lembretes.ts`: manhã das 7h às 11h e noite das 21h às 23h30, **insistindo** a
+  cada 30 min até o ritual daquele momento existir; meio-dia uma vez às 12h. A rota autentica pelo
+  `CRON_SECRET`, usa data e hora de `America/Sao_Paulo` e aceita `?agora=HH:MM` pra simular.
+  Aparelhos inscritos ficam em `push_inscricoes`.
   No iPhone só funciona com o app instalado na tela inicial.
 - **Janela no celular vai pro `<body>`.** No Safari do iPhone, um modal `position: fixed` desenhado
   dentro da área que rola do app de celular é recortado — o rodapé com o botão sumia atrás da

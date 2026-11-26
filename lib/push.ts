@@ -26,8 +26,11 @@ export interface Notificacao {
 
 interface InscricaoRow { endpoint: string; p256dh: string; auth: string }
 
-/** Manda pra todos os aparelhos inscritos. Inscrição que o serviço diz não existir mais é apagada. */
-export async function enviarParaTodos(n: Notificacao): Promise<{ enviadas: number; removidas: number }> {
+/**
+ * Manda pra todos os aparelhos inscritos. Inscrição que o serviço diz não existir mais é apagada;
+ * outras falhas são só contadas (e a primeira devolvida), pra o teste do app conseguir explicar.
+ */
+export async function enviarParaTodos(n: Notificacao): Promise<{ inscritos: number; enviadas: number; removidas: number; falhas: number; erro?: string }> {
   if (!pushConfigurado) throw new Error('chaves VAPID não configuradas');
   configurar();
 
@@ -35,6 +38,8 @@ export async function enviarParaTodos(n: Notificacao): Promise<{ enviadas: numbe
   if (error) throw new Error(error.message);
 
   let enviadas = 0;
+  let falhas = 0;
+  let erro: string | undefined;
   const mortas: string[] = [];
   await Promise.all((data as InscricaoRow[]).map(async i => {
     try {
@@ -47,11 +52,12 @@ export async function enviarParaTodos(n: Notificacao): Promise<{ enviadas: numbe
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode;
       if (status === 404 || status === 410) mortas.push(i.endpoint);
+      else { falhas++; erro ??= `${status ?? ''} ${(e as Error).message}`.trim(); }
     }
   }));
 
   if (mortas.length) await db.from('push_inscricoes').delete().in('endpoint', mortas);
-  return { enviadas, removidas: mortas.length };
+  return { inscritos: data.length, enviadas, removidas: mortas.length, falhas, erro };
 }
 
 /** Data de hoje no Brasil — o servidor da Vercel roda em UTC, e a noite (21h) já é amanhã lá. */

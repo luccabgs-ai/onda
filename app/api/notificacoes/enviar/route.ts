@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { PrioridadeRitual } from '@/lib/types';
 import { enviarParaTodos, hojeNoBrasil, pushConfigurado, Notificacao } from '@/lib/push';
+import { vezDoLembrete, textoInsistente, minutosNoBrasil, Vez } from '@/lib/lembretes';
 
 /**
- * Chamada pelo agendador da Vercel (vercel.json → crons) três vezes por dia. A mensagem olha o
- * que já aconteceu hoje: quem já abriu o dia não recebe o lembrete da manhã, quem já fechou não
- * recebe o da noite. Fora do proxy de senha — autentica pelo CRON_SECRET que a Vercel envia.
+ * Chamada pelo pg_cron do Supabase a cada 30 min (SQL em supabase/schema.sql). `vezDoLembrete`
+ * diz se o horário tem lembrete; a mensagem olha o que já aconteceu hoje: manhã e noite insistem
+ * até o ritual daquele momento existir, o meio-dia vem uma vez só. Fora do proxy de senha —
+ * autentica pelo CRON_SECRET no cabeçalho. `?agora=HH:MM` simula um horário (pra testar).
  */
-type Momento = 'manha' | 'meio' | 'noite';
 
 async function vitoriasFeitas(vitorias: PrioridadeRitual[], hoje: string): Promise<{ feitas: number; total: number }> {
   const preenchidas = vitorias.filter(v =>
@@ -30,7 +31,8 @@ async function vitoriasFeitas(vitorias: PrioridadeRitual[], hoje: string): Promi
   return { feitas, total: preenchidas.length };
 }
 
-async function montar(momento: Momento, hoje: string): Promise<Notificacao | null> {
+async function montar(vez: Vez, hoje: string): Promise<Notificacao | null> {
+  const { momento } = vez;
   const { data, error } = await db.from('rituais').select('tipo, vitorias').eq('data', hoje);
   if (error) throw new Error(error.message);
   const manha = data?.find(r => r.tipo === 'manha');
@@ -39,7 +41,7 @@ async function montar(momento: Momento, hoje: string): Promise<Notificacao | nul
 
   if (momento === 'manha') {
     if (manha) return null;
-    return { titulo: 'Bom dia', corpo: 'Abra o dia: como você acordou e as 3 vitórias de hoje.', tag: 'manha' };
+    return { ...textoInsistente(vez), tag: 'manha' };
   }
   if (momento === 'meio') {
     if (meio) return null;
@@ -52,7 +54,7 @@ async function montar(momento: Momento, hoje: string): Promise<Notificacao | nul
     };
   }
   if (noite) return null;
-  return { titulo: 'Fechar o dia', corpo: 'Dois minutos: como foi e o que fica pra amanhã.', tag: 'noite' };
+  return { ...textoInsistente(vez), tag: 'noite' };
 }
 
 export async function GET(request: NextRequest) {
@@ -60,16 +62,15 @@ export async function GET(request: NextRequest) {
   if (!segredo || request.headers.get('authorization') !== `Bearer ${segredo}`) {
     return NextResponse.json({ error: 'não autorizado' }, { status: 401 });
   }
-  const momento = request.nextUrl.searchParams.get('momento') as Momento | null;
-  if (momento !== 'manha' && momento !== 'meio' && momento !== 'noite') {
-    return NextResponse.json({ error: 'momento inválido' }, { status: 400 });
-  }
-  if (!pushConfigurado) return NextResponse.json({ error: 'notificações não configuradas' }, { status: 503 });
+  const simulado = request.nextUrl.searchParams.get('agora')?.match(/^(\d{1,2}):(\d{2})$/);
+  const vez = vezDoLembrete(simulado ? Number(simulado[1]) * 60 + Number(simulado[2]) : minutosNoBrasil());
+  if (!vez) return NextResponse.json({ ok: true, pulado: 'sem lembrete neste horário' });
 
   try {
-    const n = await montar(momento, hojeNoBrasil());
-    if (!n) return NextResponse.json({ ok: true, pulado: 'já feito hoje' });
-    return NextResponse.json({ ok: true, ...(await enviarParaTodos(n)) });
+    const n = await montar(vez, hojeNoBrasil());
+    if (!n) return NextResponse.json({ ok: true, ...vez, pulado: 'já feito hoje' });
+    if (!pushConfigurado) return NextResponse.json({ error: 'notificações não configuradas', ...vez }, { status: 503 });
+    return NextResponse.json({ ok: true, ...vez, ...(await enviarParaTodos(n)) });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

@@ -12,8 +12,10 @@ self.addEventListener('push', event => {
       body: dados.corpo,
       icon: '/icone-192.png',
       badge: '/icone-192.png',
-      // Mesmo momento do dia substitui a notificação anterior em vez de empilhar.
+      // Mesmo momento do dia substitui a notificação anterior em vez de empilhar — mas avisa de
+      // novo: sem o renotify, o Android troca em silêncio e a insistência não serve pra nada.
       tag: dados.tag,
+      renotify: true,
       data: { url: dados.url || '/' },
     })
   );
