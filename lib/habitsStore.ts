@@ -20,6 +20,24 @@ function migrateHabito(h: Habito & { ancoraRitual?: 'manha' | 'noite' | null }):
   return migrado;
 }
 
+function comVoto(votos: Record<string, boolean>, dia: string, feito: boolean): Record<string, boolean> {
+  const novo = { ...votos };
+  if (feito) novo[dia] = true; else delete novo[dia];
+  return novo;
+}
+
+/**
+ * Grava só o voto daquele dia; o servidor mescla com o que já está no banco. Mandar o mapa
+ * inteiro fazia um aparelho com dados velhos apagar o voto dado em outro.
+ */
+function gravarVoto(id: string, dia: string, feito: boolean) {
+  gravar(`/api/habitos/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ voto: { data: dia, feito } }),
+  });
+}
+
 export function useHabitsStore() {
   const [habitos, setHabitos] = useState<Habito[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -93,17 +111,9 @@ export function useHabitsStore() {
   const votar = useCallback((id: string, dateStr: string = toDateStr(new Date())) => {
     const alvo = habitos.find(h => h.id === id);
     if (!alvo) return;
-    const jaVotou = !!alvo.votos[dateStr];
-    const votos = { ...alvo.votos };
-    if (jaVotou) delete votos[dateStr];
-    else votos[dateStr] = true;
-
-    setHabitos(prev => prev.map(h => h.id === id ? { ...h, votos, atualizadoEm: now() } : h));
-    gravar(`/api/habitos/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: jsonComNulos({ votos }),
-    });
+    const feito = !alvo.votos[dateStr];
+    setHabitos(prev => prev.map(h => h.id === id ? { ...h, votos: comVoto(h.votos, dateStr, feito), atualizadoEm: now() } : h));
+    gravarVoto(id, dateStr, feito);
   }, [habitos]);
 
   // Idempotente (diferente de votar, que alterna) — pra efeitos automáticos como o cronômetro
@@ -111,14 +121,8 @@ export function useHabitsStore() {
   const completarHabito = useCallback((id: string, dateStr: string = toDateStr(new Date())) => {
     const alvo = habitos.find(h => h.id === id);
     if (!alvo || alvo.votos[dateStr]) return;
-    const votos = { ...alvo.votos, [dateStr]: true };
-
-    setHabitos(prev => prev.map(h => h.id === id ? { ...h, votos, atualizadoEm: now() } : h));
-    gravar(`/api/habitos/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: jsonComNulos({ votos }),
-    });
+    setHabitos(prev => prev.map(h => h.id === id ? { ...h, votos: comVoto(h.votos, dateStr, true), atualizadoEm: now() } : h));
+    gravarVoto(id, dateStr, true);
   }, [habitos]);
 
   const aceitarEncolhimento = useCallback((id: string, novaMeta: string) => {
