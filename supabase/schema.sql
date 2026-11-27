@@ -171,11 +171,14 @@ create table sessoes_foco (
 --   create extension if not exists pg_net;
 --   select vault.create_secret('https://<endereço do app>/api/notificacoes/enviar', 'onda_lembretes_url');
 --   select vault.create_secret('<CRON_SECRET>', 'onda_cron_secret');
+--   -- preview da Vercel é protegida: chave de Settings → Deployment Protection → Bypass for Automation
+--   select vault.create_secret('<chave de bypass>', 'onda_vercel_bypass');
 --   select cron.schedule('onda-lembretes', '*/30 * * * *', $$
 --     select net.http_get(
 --       url := (select decrypted_secret from vault.decrypted_secrets where name = 'onda_lembretes_url'),
---       headers := jsonb_build_object('Authorization', 'Bearer ' ||
---         (select decrypted_secret from vault.decrypted_secrets where name = 'onda_cron_secret'))
+--       headers := jsonb_build_object(
+--         'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'onda_cron_secret'),
+--         'x-vercel-protection-bypass', (select decrypted_secret from vault.decrypted_secrets where name = 'onda_vercel_bypass'))
 --     );
 --   $$);
 --
