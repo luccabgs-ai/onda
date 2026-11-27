@@ -69,7 +69,8 @@ export function useCronometrosStore() {
         setPresets(data);
       }
     } catch (e) {
-      setPresets(PRESETS_PRONTOS);
+      // Só na primeira carga: numa recarga que falhou, os cronômetros que já estão na tela ficam.
+      setPresets(prev => prev.length ? prev : PRESETS_PRONTOS);
       throw e;
     } finally {
       setLoaded(true);

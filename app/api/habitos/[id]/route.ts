@@ -18,6 +18,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if ('horario' in body) patch.horario = body.horario ?? null;
   if ('local' in body) patch.local = body.local ?? null;
   if ('votos' in body) patch.votos = body.votos;
+  // Um voto só, mesclado aqui com o que está no banco — mandar o mapa inteiro deixava um aparelho
+  // com dados velhos (aba do PC aberta desde ontem) apagar o voto dado no outro.
+  if ('voto' in body) {
+    const { data: dia, feito } = body.voto ?? {};
+    if (typeof dia !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dia) || typeof feito !== 'boolean') {
+      return NextResponse.json({ error: 'voto inválido' }, { status: 400 });
+    }
+    const atual = await db.from('habitos').select('votos').eq('id', id).maybeSingle();
+    if (atual.error) return NextResponse.json({ error: atual.error.message }, { status: 500 });
+    if (!atual.data) return NextResponse.json({ error: 'hábito não encontrado' }, { status: 404 });
+    const votos: Record<string, boolean> = { ...(atual.data.votos ?? {}) };
+    if (feito) votos[dia] = true; else delete votos[dia];
+    patch.votos = votos;
+  }
   if ('encolhimentoDismissadoEm' in body) patch.encolhimento_dismissado_em = body.encolhimentoDismissadoEm ?? null;
   patch.atualizado_em = new Date().toISOString();
 
