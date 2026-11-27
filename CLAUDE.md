@@ -138,7 +138,11 @@ Next.js 16 (App Router) · React 19 · TypeScript estrito · Supabase (Postgres)
   ficam em `lib/lembretes.ts`: manhã das 7h às 11h e noite das 21h às 23h30, **insistindo** a
   cada 30 min até o ritual daquele momento existir; meio-dia uma vez às 12h. A rota autentica pelo
   `CRON_SECRET`, usa data e hora de `America/Sao_Paulo` e aceita `?agora=HH:MM` pra simular.
-  Aparelhos inscritos ficam em `push_inscricoes`.
+  Aparelhos inscritos ficam em `push_inscricoes`. Hoje o pg_cron chama a **preview** da `celular`
+  (endereço no Vault do Supabase, `onda_lembretes_url`, com o cabeçalho de bypass da proteção de
+  preview da Vercel). **Quando a `celular` for pra `main`**: cadastrar `CRON_SECRET` (o mesmo do
+  Preview) e as chaves VAPID também em Production e trocar `onda_lembretes_url` pra
+  `onda-self.vercel.app` — senão os lembretes param sem aviso.
   No iPhone só funciona com o app instalado na tela inicial.
 - **Janela no celular vai pro `<body>`.** No Safari do iPhone, um modal `position: fixed` desenhado
   dentro da área que rola do app de celular é recortado — o rodapé com o botão sumia atrás da
